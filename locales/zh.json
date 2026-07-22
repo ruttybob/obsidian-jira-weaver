@@ -81,6 +81,10 @@
   "settings.memoBehaviorSkip": "跳过文件",
   "settings.memoBehaviorAppend": "在文件末尾追加新块",
 
+  "settings.timezoneName": "日期时区",
+  "settings.timezoneDesc": "转换 Jira 日期/日期时间字段及最后同步时间戳时使用的时区。“本地”跟随您的系统时钟。",
+  "settings.timezoneLocal": "本地 (系统)",
+
   "mapping.presetHeader": "预设",
   "mapping.exportPreset": "导出预设",
   "mapping.importPreset": "导入预设",
@@ -128,6 +132,19 @@
   "modal.cancel": "取消",
   "modal.save": "保存",
   "modal.invalid": "无法保存: {{reason}}",
+
+  "quickParse.title": "快速解析",
+  "quickParse.inputName": "问题键、JQL 或 Jira URL",
+  "quickParse.inputDesc": "粘贴一个或多个问题键（PROJ-123）、JQL 查询或 Jira 浏览 URL。",
+  "quickParse.inputPlaceholder": "PROJ-123  •  project = DEMO  •  https://…/browse/PROJ-123",
+  "quickParse.folderName": "目标文件夹",
+  "quickParse.openFirst": "打开第一个创建的笔记",
+  "quickParse.parse": "解析",
+  "quickParse.parsing": "解析中…",
+  "quickParse.empty": "请输入问题键、JQL 或 Jira URL。",
+  "quickParse.unrecognized": "无法将输入识别为键、JQL 或 Jira URL。",
+  "quickParse.result": "Jira Weaver：创建 {{created}}，更新 {{updated}}，跳过 {{skipped}}，错误 {{errors}}。",
+  "quickParse.resultTruncated": " 结果已被截断 — 请提高最大结果设置或缩小查询范围。",
 
   "log.viewTitle": "Jira Weaver 日志",
   "log.empty": "暂无同步记录。",

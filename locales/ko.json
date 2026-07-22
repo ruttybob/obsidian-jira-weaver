@@ -81,6 +81,10 @@
   "settings.memoBehaviorSkip": "파일 건너뛰기",
   "settings.memoBehaviorAppend": "파일 끝에 새 블록 추가",
 
+  "settings.timezoneName": "날짜 시간대",
+  "settings.timezoneDesc": "Jira 날짜/날짜시간 필드와 마지막 동기화 타임스탬프를 변환할 때 사용할 시간대입니다. \"로컬\"은 시스템 시계를 따릅니다.",
+  "settings.timezoneLocal": "로컬 (시스템)",
+
   "mapping.presetHeader": "프리셋",
   "mapping.exportPreset": "프리셋 내보내기",
   "mapping.importPreset": "프리셋 가져오기",
@@ -128,6 +132,19 @@
   "modal.cancel": "취소",
   "modal.save": "저장",
   "modal.invalid": "저장할 수 없습니다: {{reason}}",
+
+  "quickParse.title": "빠른 파싱",
+  "quickParse.inputName": "이슈 키, JQL 또는 Jira URL",
+  "quickParse.inputDesc": "하나 이상의 이슈 키(PROJ-123), JQL 쿼리 또는 Jira 브라우저 URL을 붙여넣으세요.",
+  "quickParse.inputPlaceholder": "PROJ-123  •  project = DEMO  •  https://…/browse/PROJ-123",
+  "quickParse.folderName": "대상 폴더",
+  "quickParse.openFirst": "첫 번째로 생성된 노트 열기",
+  "quickParse.parse": "파싱",
+  "quickParse.parsing": "파싱 중…",
+  "quickParse.empty": "이슈 키, JQL 또는 Jira URL을 입력하세요.",
+  "quickParse.unrecognized": "입력을 키, JQL 또는 Jira URL로 인식할 수 없습니다.",
+  "quickParse.result": "Jira Weaver: 생성 {{created}}, 업데이트 {{updated}}, 건너뜀 {{skipped}}, 오류 {{errors}}.",
+  "quickParse.resultTruncated": " 결과가 잘렸습니다 — 최대 결과 설정을 높이거나 쿼리를 좁히세요.",
 
   "log.viewTitle": "Jira Weaver 로그",
   "log.empty": "아직 동기화 기록이 없습니다.",

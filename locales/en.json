@@ -81,6 +81,10 @@
   "settings.memoBehaviorSkip": "Skip the file",
   "settings.memoBehaviorAppend": "Append new block to file end",
 
+  "settings.timezoneName": "Date timezone",
+  "settings.timezoneDesc": "Timezone used when converting Jira date/datetime fields and the Last synced timestamp. \"Local\" follows your system clock.",
+  "settings.timezoneLocal": "Local (system)",
+
   "mapping.presetHeader": "Preset",
   "mapping.exportPreset": "Export preset",
   "mapping.importPreset": "Import preset",
@@ -128,6 +132,19 @@
   "modal.cancel": "Cancel",
   "modal.save": "Save",
   "modal.invalid": "Cannot save: {{reason}}",
+
+  "quickParse.title": "Quick Parse",
+  "quickParse.inputName": "Issue key, JQL, or Jira URL",
+  "quickParse.inputDesc": "Paste one or more issue keys (PROJ-123), a JQL query, or a Jira browse URL.",
+  "quickParse.inputPlaceholder": "PROJ-123  •  project = DEMO  •  https://…/browse/PROJ-123",
+  "quickParse.folderName": "Target folder",
+  "quickParse.openFirst": "Open the first created note",
+  "quickParse.parse": "Parse",
+  "quickParse.parsing": "Parsing…",
+  "quickParse.empty": "Enter an issue key, JQL, or Jira URL.",
+  "quickParse.unrecognized": "Could not recognize the input as a key, JQL, or Jira URL.",
+  "quickParse.result": "Jira Weaver: created {{created}}, updated {{updated}}, skipped {{skipped}}, errors {{errors}}.",
+  "quickParse.resultTruncated": " Result truncated — raise the max-results setting or narrow the query.",
 
   "log.viewTitle": "Jira Weaver Log",
   "log.empty": "No sync runs recorded yet.",

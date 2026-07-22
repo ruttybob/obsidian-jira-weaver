@@ -39,6 +39,8 @@ i18n.registerDefaults({
 
 export interface IssueSyncResult {
 	outcome: "created" | "updated" | "skipped";
+	/** Vault path of the touched file (set in every branch; handy for API callers). */
+	path?: string;
 	/**
 	 * Set when the file was processed via a noMarkerBehavior fallback.
 	 * The plugin aggregates these into {@link SyncResult.markerWarnings}.
@@ -122,7 +124,7 @@ export class FileManager {
 			jiraUpdated &&
 			!isJiraNewer(jiraUpdated, localUpdated)
 		) {
-			return { outcome: "skipped" };
+			return { outcome: "skipped", path: existing.path };
 		}
 
 		return this.rewriteSyncedRegion(existing, issue, ctx);
@@ -138,12 +140,12 @@ export class FileManager {
 		// as a collision and skip rather than overwriting unknown content.
 		const existing = this.vault.getAbstractFileByPath(path);
 		if (existing) {
-			return { outcome: "skipped" };
+			return { outcome: "skipped", path };
 		}
 		const content = buildNewFile(issue, toBuildCtx(ctx));
 		const file = await this.vault.create(path, content);
 		this.keyMap?.set(issue.key, file);
-		return { outcome: "created" };
+		return { outcome: "created", path };
 	}
 
 	/**
@@ -165,14 +167,14 @@ export class FileManager {
 		if (markerIdx !== -1) {
 			const tail = oldContent.slice(markerIdx + SECTION_MARKER.length);
 			await this.vault.modify(file, `${synced}${tail}`);
-			return { outcome: "updated" };
+			return { outcome: "updated", path: file.path };
 		}
 
 		const warning = { path: file.path, behavior: ctx.noMarkerBehavior };
 
 		switch (ctx.noMarkerBehavior) {
 			case "skip":
-				return { outcome: "skipped", markerWarning: warning };
+				return { outcome: "skipped", path: file.path, markerWarning: warning };
 
 			case "append": {
 				// Append a synced region at the end while leaving the original
@@ -180,7 +182,7 @@ export class FileManager {
 				const sep = oldContent.endsWith("\n") ? "\n" : "\n\n";
 				const next = `${oldContent}${sep}${synced}\n`;
 				await this.vault.modify(file, next);
-				return { outcome: "updated", markerWarning: warning };
+				return { outcome: "updated", path: file.path, markerWarning: warning };
 			}
 
 			case "overwrite":
@@ -189,7 +191,7 @@ export class FileManager {
 				// so future syncs are protected again.
 				const next = buildNewFile(issue, toBuildCtx(ctx));
 				await this.vault.modify(file, next);
-				return { outcome: "updated", markerWarning: warning };
+				return { outcome: "updated", path: file.path, markerWarning: warning };
 			}
 		}
 	}

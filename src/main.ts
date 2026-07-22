@@ -7,16 +7,25 @@ import { JiraWeaverSettingTab } from "./settings";
 import { buildRequestedFields } from "./fieldResolver";
 import { SyncScheduler, type SyncOptions } from "./syncScheduler";
 import { SYNC_LOG_VIEW_TYPE, SyncLogView } from "./syncLogView";
+import { QuickParseModal } from "./quickParseModal";
 import {
 	DEFAULT_SETTINGS,
+	JIRA_WEAVER_API_VERSION,
 	buildDefaultFieldMappings,
 	emptySyncResult,
+	type ConnectionConfig,
+	type ConnectionConfigPatch,
 	type FieldCatalogEntry,
-	type JqlProfile,
 	type JiraPluginSettings,
+	type JiraSearchResponse,
+	type JiraWeaverApi,
+	type JqlProfile,
+	type ParseIssuesOpts,
+	type ParseResult,
 	type SupportedLocale,
 	type SyncLogEntry,
 	type SyncResult,
+	type TestConnectionResult,
 } from "./types";
 
 import enLocale from "../locales/en.json";
@@ -50,6 +59,31 @@ export default class JiraWeaverPlugin extends Plugin {
 	private scheduler!: SyncScheduler;
 	private statusBarEl: HTMLElement | null = null;
 	syncLog: SyncLogEntry[] = [];
+
+	/**
+	 * Public, versioned programmatic surface (PRD §v0.6.0). Frozen so the
+	 * contract shape is stable; consumers cannot rebind the methods.
+	 *
+	 * Access via `app.plugins.plugins["jira-weaver"].api`. External
+	 * consumers MUST guard on `api.apiVersion` before calling anything
+	 * (D4 — graceful degradation). The implementation methods below are
+	 * the single source of truth; this object only delegates.
+	 */
+	readonly api: JiraWeaverApi = Object.freeze({
+		apiVersion: JIRA_WEAVER_API_VERSION,
+		parseIssues: (opts: ParseIssuesOpts): Promise<ParseResult> =>
+			this.parseIssues(opts),
+		listSyncRules: (): JqlProfile[] => this.listSyncRules(),
+		upsertSyncRule: (profile: Partial<JqlProfile>): JqlProfile =>
+			this.upsertSyncRule(profile),
+		deleteSyncRule: (id: string): boolean => this.deleteSyncRule(id),
+		setSyncRuleEnabled: (id: string, enabled: boolean): void =>
+			this.setSyncRuleEnabled(id, enabled),
+		getConnectionConfig: (): ConnectionConfig => this.getConnectionConfig(),
+		updateConnectionConfig: (patch: ConnectionConfigPatch): void =>
+			this.updateConnectionConfig(patch),
+		testConnection: (): Promise<TestConnectionResult> => this.testConnection(),
+	});
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -101,6 +135,21 @@ export default class JiraWeaverPlugin extends Plugin {
 			id: "open-sync-log",
 			name: "Open Sync Log",
 			callback: () => this.openSyncLog(),
+		});
+
+		this.addCommand({
+			id: "quick-parse",
+			name: "Quick Parse (Key, JQL, or URL)",
+			callback: () => new QuickParseModal(this.app, this).open(),
+		});
+
+		this.addCommand({
+			id: "quick-parse-from-selection",
+			name: "Quick Parse from Selection",
+			editorCallback: (editor) => {
+				const selection = editor.getSelection().trim();
+				new QuickParseModal(this.app, this, selection).open();
+			},
 		});
 
 		this.scheduler.applyTrigger();
@@ -410,38 +459,298 @@ export default class JiraWeaverPlugin extends Plugin {
 	/* ------------------------------------------------------------------ */
 
 	private reportError(e: unknown): void {
+		new Notice(this.describeClientError(e));
+		if (!(e instanceof JiraClientError)) {
+			console.error("[Jira Weaver] unexpected error", e);
+		}
+	}
+
+	/**
+	 * Map a thrown error to a localized, human-readable string WITHOUT
+	 * firing a Notice. Used by {@link reportError} (Notice path) and by
+	 * the public API (which collects errors into structured results so
+	 * the caller owns the UI).
+	 */
+	private describeClientError(e: unknown): string {
 		if (e instanceof JiraClientError) {
 			switch (e.code) {
 				case "settingsIncomplete":
-					new Notice(t("notice.settingsIncomplete"));
-					return;
+					return t("notice.settingsIncomplete");
 				case "network":
-					new Notice(t("error.network"));
-					return;
+					return t("error.network");
 				case "auth":
-					new Notice(t("error.auth"));
-					return;
+					return t("error.auth");
 				case "jql":
-					new Notice(t("error.jql", { message: e.detail ?? e.message }));
-					return;
+					return t("error.jql", { message: e.detail ?? e.message });
 				case "parse":
-					new Notice(t("error.parse"));
-					return;
+					return t("error.parse");
 				case "http":
-					new Notice(
-						t("error.http", {
-							status: e.httpStatus ?? "?",
-							message: e.detail ?? e.message,
-						}),
-					);
-					return;
+					return t("error.http", {
+						status: e.httpStatus ?? "?",
+						message: e.detail ?? e.message,
+					});
 			}
 		}
-		new Notice(
-			t("error.unexpected", {
-				message: e instanceof Error ? e.message : String(e),
-			}),
-		);
-		console.error("[Jira Weaver] unexpected error", e);
+		return t("error.unexpected", {
+			message: e instanceof Error ? e.message : String(e),
+		});
+	}
+
+	/* ------------------------------------------------------------------ */
+	/*  Public API implementation                                          */
+	/* ------------------------------------------------------------------ */
+
+	/**
+	 * Capability 1 — ad-hoc parse-and-write. Self-contained: builds its
+	 * own FileManager keyMap so it is safe to call while a scheduled
+	 * sync interval is running (the scheduler has its own FileManager).
+	 * Reuses jiraClient / fieldResolver / markdownBuilder / fileManager
+	 * exactly like the sync path, so memo protection is identical.
+	 *
+	 * Never fires a Notice; returns a structured result. Single-page
+	 * only (D3) — `truncated` signals that `maxResults` cut the page.
+	 */
+	async parseIssues(opts: ParseIssuesOpts): Promise<ParseResult> {
+		const result: ParseResult = {
+			created: 0,
+			updated: 0,
+			skipped: 0,
+			errors: [],
+			paths: [],
+			truncated: false,
+		};
+
+		const jql = this.resolveParseJql(opts);
+		if (jql === null) {
+			result.errors.push("parseIssues: provide either keys[] or jql.");
+			return result;
+		}
+
+		const connError = this.validateConnection();
+		if (connError) {
+			result.errors.push(connError);
+			return result;
+		}
+
+		const targetFolder =
+			opts.targetFolder?.trim() || this.settings.targetFolder || "Jira/Issues";
+		const maxResults =
+			opts.maxResults && opts.maxResults > 0
+				? opts.maxResults
+				: this.settings.maxResults || 50;
+
+		const client = this.buildClient();
+		const fm = new FileManager(this.app);
+		await fm.ensureFolder(targetFolder);
+		await fm.buildKeyMap(targetFolder); // own keyMap → safe vs. running sync
+
+		const requestedFields = buildRequestedFields(this.settings.fieldMappings);
+
+		let search: JiraSearchResponse;
+		try {
+			search = await client.searchIssues({
+				jql,
+				maxResults,
+				fields: requestedFields,
+			});
+		} catch (e) {
+			result.errors.push(this.describeClientError(e));
+			return result;
+		}
+
+		const returned = search.issues?.length ?? 0;
+		const total = typeof search.total === "number" ? search.total : returned;
+		result.truncated = total > returned;
+
+		const ctx = {
+			jiraDomain: this.settings.jiraDomain,
+			syncedAt: new Date(),
+			targetFolder,
+			mappings: this.settings.fieldMappings,
+			nullFieldBehavior: this.settings.nullFieldBehavior,
+			noMarkerBehavior: this.settings.noMarkerBehavior,
+			dateTimezone: this.settings.dateTimezone ?? "local",
+		};
+
+		for (const issue of search.issues ?? []) {
+			try {
+				const detail = await fm.syncIssue(issue, ctx, { force: opts.force });
+				if (detail.outcome === "created") {
+					result.created++;
+					if (detail.path) result.paths.push(detail.path);
+				} else if (detail.outcome === "updated") {
+					result.updated++;
+					if (detail.path) result.paths.push(detail.path);
+				} else {
+					result.skipped++;
+				}
+			} catch (e) {
+				result.errors.push(
+					`${issue.key}: ${e instanceof Error ? e.message : String(e)}`,
+				);
+				console.error("[Jira Weaver] parseIssues issue failed", issue.key, e);
+			}
+		}
+
+		return result;
+	}
+
+	/** Build the JQL for {@link parseIssues}. Returns null if no input. */
+	private resolveParseJql(opts: ParseIssuesOpts): string | null {
+		const jql = opts.jql?.trim();
+		if (jql) return jql;
+		const keys = (opts.keys ?? [])
+			.map((k) => k.trim())
+			.filter((k) => k.length > 0 && /^[A-Z][A-Z0-9_]*-\d+$/i.test(k));
+		if (keys.length === 0) return null;
+		const quoted = keys.map((k) => `"${k.toUpperCase()}"`).join(", ");
+		return `key in (${quoted})`;
+	}
+
+	/** Shared connection guard. Returns a localized reason, or null when OK. */
+	private validateConnection(): string | null {
+		if (!this.settings.jiraDomain || !this.settings.personalAccessToken) {
+			return t("notice.settingsIncomplete");
+		}
+		if (this.settings.authMode === "basic" && !this.settings.jiraEmail) {
+			return t("notice.settingsIncomplete");
+		}
+		return null;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/*  Capability 2 — sync-rule CRUD                                     */
+	/* ------------------------------------------------------------------ */
+
+	listSyncRules(): JqlProfile[] {
+		return (this.settings.jqlProfiles ?? []).map((p) => ({ ...p }));
+	}
+
+	upsertSyncRule(profile: Partial<JqlProfile>): JqlProfile {
+		const list = this.settings.jqlProfiles ?? (this.settings.jqlProfiles = []);
+		const id = profile.id?.trim();
+		const idx = id ? list.findIndex((p) => p.id === id) : -1;
+
+		if (idx !== -1) {
+			list[idx] = { ...list[idx], ...profile };
+			void this.persistAndRefresh();
+			return { ...list[idx] };
+		}
+
+		const created: JqlProfile = {
+			id: id || crypto.randomUUID(),
+			name: profile.name ?? t("settings.profileNew"),
+			jqlQuery: profile.jqlQuery ?? "",
+			targetFolder:
+				profile.targetFolder?.trim() ||
+				this.settings.targetFolder ||
+				"Jira/Issues",
+			maxResults: profile.maxResults ?? this.settings.maxResults ?? 50,
+			enabled: profile.enabled ?? true,
+		};
+		list.push(created);
+		void this.persistAndRefresh();
+		return { ...created };
+	}
+
+	deleteSyncRule(id: string): boolean {
+		const list = this.settings.jqlProfiles ?? [];
+		const idx = list.findIndex((p) => p.id === id);
+		if (idx === -1) return false;
+		list.splice(idx, 1);
+		void this.persistAndRefresh();
+		return true;
+	}
+
+	setSyncRuleEnabled(id: string, enabled: boolean): void {
+		const list = this.settings.jqlProfiles ?? [];
+		const rule = list.find((p) => p.id === id);
+		if (!rule) return;
+		rule.enabled = enabled;
+		void this.persistAndRefresh();
+	}
+
+	/* ------------------------------------------------------------------ */
+	/*  Capability 3 — connection config                                  */
+	/* ------------------------------------------------------------------ */
+
+	getConnectionConfig(): ConnectionConfig {
+		return {
+			jiraDomain: this.settings.jiraDomain,
+			authMode: this.settings.authMode,
+			hasToken: !!this.settings.personalAccessToken,
+			language: this.settings.language,
+			syncTrigger: this.settings.syncTrigger,
+			syncInterval: this.settings.syncInterval,
+			defaultTargetFolder: this.settings.targetFolder,
+		};
+	}
+
+	updateConnectionConfig(patch: ConnectionConfigPatch): void {
+		let needScheduler = false;
+
+		if (patch.jiraDomain !== undefined) {
+			this.settings.jiraDomain = patch.jiraDomain.trim();
+		}
+		if (patch.authMode !== undefined) {
+			this.settings.authMode = patch.authMode;
+		}
+		if (patch.jiraEmail !== undefined) {
+			this.settings.jiraEmail = patch.jiraEmail.trim();
+		}
+		if (patch.personalAccessToken !== undefined) {
+			// Ignore empty tokens so an agent can't accidentally wipe creds;
+			// clearing a token is a settings-UI action.
+			const tok = patch.personalAccessToken.trim();
+			if (tok.length > 0) this.settings.personalAccessToken = tok;
+		}
+		if (patch.syncTrigger !== undefined) {
+			this.settings.syncTrigger = patch.syncTrigger;
+			needScheduler = true;
+		}
+		if (patch.syncInterval !== undefined) {
+			const n = patch.syncInterval;
+			if (Number.isFinite(n) && n >= 1 && n <= 1440) {
+				this.settings.syncInterval = Math.floor(n);
+				needScheduler = true;
+			}
+		}
+		if (patch.defaultTargetFolder !== undefined) {
+			const folder = patch.defaultTargetFolder.trim();
+			if (folder.length > 0) this.settings.targetFolder = folder;
+		}
+		if (patch.dateTimezone !== undefined) {
+			this.settings.dateTimezone = patch.dateTimezone;
+		}
+
+		void (async () => {
+			await this.saveSettings();
+			if (needScheduler) this.refreshScheduler();
+		})();
+	}
+
+	async testConnection(): Promise<TestConnectionResult> {
+		try {
+			const client = this.buildClient();
+			// Lightweight reachability + auth probe: a single GET that
+			// validates domain, credentials, and that Jira responds.
+			await client.listFields();
+			return { ok: true };
+		} catch (e) {
+			if (e instanceof JiraClientError) {
+				return { ok: false, error: e };
+			}
+			return { ok: false };
+		}
+	}
+
+	/* ------------------------------------------------------------------ */
+	/*  Shared helpers                                                     */
+	/* ------------------------------------------------------------------ */
+
+	/** Persist settings and reconcile the scheduler timers. Fire-and-forget. */
+	private async persistAndRefresh(): Promise<void> {
+		await this.saveSettings();
+		this.refreshScheduler();
 	}
 }
