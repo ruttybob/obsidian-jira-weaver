@@ -1,3 +1,5 @@
+import type { JiraClientError } from "./jiraClient";
+
 /**
  * Jira Weaver - shared type definitions.
  *
@@ -375,4 +377,111 @@ export function emptySyncResult(): SyncResult {
 		errorDetails: [],
 		markerWarnings: [],
 	};
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Public API (v0.6.0) — programmatic contract for other plugins             */
+/*                                                                            */
+/*  Exposed as `app.plugins.plugins["jira-weaver"].api`. Consumers (e.g.      */
+/*  another Obsidian plugin) MUST guard on `apiVersion` before calling any    */
+/*  method — see D4 (graceful degradation). Additive changes keep the same    */
+/*  number; the constant is bumped only on breaking shape changes.            */
+/* -------------------------------------------------------------------------- */
+
+export const JIRA_WEAVER_API_VERSION = 1 as const;
+
+/** Input to {@link JiraWeaverApi.parseIssues}. Provide exactly one of keys/jql. */
+export interface ParseIssuesOpts {
+	/**
+	 * One or more issue keys (e.g. `["PROJ-1", "PROJ-2"]`). Converted to a
+	 * `key in (...)` JQL query. Keys are validated against the standard
+	 * issue-key shape and upper-cased before quoting.
+	 */
+	keys?: string[];
+	/** A raw JQL query, used verbatim. Takes precedence over {@link keys}. */
+	jql?: string;
+	/**
+	 * Vault folder to write notes into. Defaults to the plugin's default
+	 * target folder (`settings.targetFolder`).
+	 */
+	targetFolder?: string;
+	/**
+	 * Page size for the single-page search (D3 — no auto-pagination).
+	 * Defaults to the plugin's `maxResults`.
+	 */
+	maxResults?: number;
+	/** Skip the `updated` comparison and always rewrite (memo protection still applies). */
+	force?: boolean;
+}
+
+/**
+ * Structured, side-effect-free result of {@link JiraWeaverApi.parseIssues}.
+ * The method never fires a Notice — the caller owns the UI.
+ */
+export interface ParseResult {
+	created: number;
+	updated: number;
+	skipped: number;
+	/** Human-readable error reasons (per-issue or request-level). Empty on success. */
+	errors: string[];
+	/** Vault paths of notes that were created or updated. */
+	paths: string[];
+	/** True when the single page was truncated by `maxResults` (D3). */
+	truncated: boolean;
+}
+
+/**
+ * Read-only view of the connection / sync configuration.
+ *
+ * SECURITY (D1): this NEVER includes the raw token. {@link hasToken}
+ * reports presence only, so it is safe to hand to untrusted consumers.
+ */
+export interface ConnectionConfig {
+	jiraDomain: string;
+	authMode: AuthMode;
+	/** True when a personal access token is configured. The token itself is never exposed. */
+	hasToken: boolean;
+	language: LanguageSetting;
+	syncTrigger: SyncTrigger;
+	syncInterval: number;
+	defaultTargetFolder: string;
+}
+
+/**
+ * Whitelisted mutable fields for {@link JiraWeaverApi.updateConnectionConfig}.
+ * Only these keys are honoured; unknown keys are ignored. An empty
+ * `personalAccessToken` is ignored (use the settings UI to clear a token).
+ */
+export interface ConnectionConfigPatch {
+	jiraDomain?: string;
+	authMode?: AuthMode;
+	jiraEmail?: string;
+	personalAccessToken?: string;
+	syncTrigger?: SyncTrigger;
+	syncInterval?: number;
+	defaultTargetFolder?: string;
+	dateTimezone?: string;
+}
+
+/** Result of {@link JiraWeaverApi.testConnection}. Never throws. */
+export interface TestConnectionResult {
+	ok: boolean;
+	/** Present when the probe reached Jira but failed (auth, network, JQL…). */
+	error?: JiraClientError;
+}
+
+/**
+ * Stable, frozen programmatic surface of the plugin. All members are
+ * readonly because the object is `Object.freeze`d at construction.
+ */
+export interface JiraWeaverApi {
+	readonly apiVersion: typeof JIRA_WEAVER_API_VERSION;
+	readonly parseIssues: (opts: ParseIssuesOpts) => Promise<ParseResult>;
+	readonly listSyncRules: () => JqlProfile[];
+	readonly upsertSyncRule: (profile: Partial<JqlProfile>) => JqlProfile;
+	readonly deleteSyncRule: (id: string) => boolean;
+	readonly setSyncRuleEnabled: (id: string, enabled: boolean) => void;
+	readonly getConnectionConfig: () => ConnectionConfig;
+	readonly updateConnectionConfig: (patch: ConnectionConfigPatch) => void;
+	readonly testConnection: () => Promise<TestConnectionResult>;
 }

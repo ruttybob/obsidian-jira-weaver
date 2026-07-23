@@ -81,6 +81,10 @@
   "settings.memoBehaviorSkip": "ファイルをスキップ",
   "settings.memoBehaviorAppend": "ファイル末尾に新しいブロックを追加",
 
+  "settings.timezoneName": "日付タイムゾーン",
+  "settings.timezoneDesc": "Jira の日付/日時フィールドおよび最終同期タイムスタンプの変換に使用するタイムゾーン。「ローカル」はシステム時計に従います。",
+  "settings.timezoneLocal": "ローカル (システム)",
+
   "mapping.presetHeader": "プリセット",
   "mapping.exportPreset": "プリセットをエクスポート",
   "mapping.importPreset": "プリセットをインポート",
@@ -128,6 +132,19 @@
   "modal.cancel": "キャンセル",
   "modal.save": "保存",
   "modal.invalid": "保存できません: {{reason}}",
+
+  "quickParse.title": "クイックパース",
+  "quickParse.inputName": "課題キー、JQL、または Jira URL",
+  "quickParse.inputDesc": "1 つ以上の課題キー（PROJ-123）、JQL クエリ、または Jira の閲覧 URL を貼り付けます。",
+  "quickParse.inputPlaceholder": "PROJ-123  •  project = DEMO  •  https://…/browse/PROJ-123",
+  "quickParse.folderName": "対象フォルダ",
+  "quickParse.openFirst": "最初に作成したノートを開く",
+  "quickParse.parse": "パース",
+  "quickParse.parsing": "パース中…",
+  "quickParse.empty": "課題キー、JQL、または Jira URL を入力してください。",
+  "quickParse.unrecognized": "入力をキー、JQL、または Jira URL として認識できませんでした。",
+  "quickParse.result": "Jira Weaver: 作成 {{created}}, 更新 {{updated}}, スキップ {{skipped}}, エラー {{errors}}。",
+  "quickParse.resultTruncated": " 結果が切り詰められました — 最大結果設定を増やすか、クエリを絞り込んでください。",
 
   "log.viewTitle": "Jira Weaver ログ",
   "log.empty": "まだ同期記録がありません。",

@@ -19,8 +19,16 @@ const LOCALES_DIR = path.join(ROOT, "locales");
 // 1. Collect all t("key") / t('key') calls from src/**/*.ts
 // ---------------------------------------------------------------------------
 
-function collectUsedKeys(dir: string): Set<string> {
+interface CollectedKeys {
+	/** Explicitly-used keys: static t("key") calls and registerDefaults entries. */
+	used: Set<string>;
+	/** Locale keys starting with any of these prefixes are dynamic (used via template literals). */
+	dynamicPrefixes: Set<string>;
+}
+
+function collectUsedKeys(dir: string): CollectedKeys {
 	const used = new Set<string>();
+	const dynamicPrefixes = new Set<string>();
 	// Static t("key") or t('key') calls
 	const tCallPattern = /\bt\(\s*["']([^"']+)["']/g;
 	// Keys used as object literals inside registerDefaults({...}) — e.g. "file.markerLost": "..."
@@ -56,17 +64,18 @@ function collectUsedKeys(dir: string): Set<string> {
 					}
 				}
 
-				// Dynamic keys via template literals — mark the prefix so we skip those locale keys
+				// Dynamic keys via template literals — record the prefix so locale
+				// keys that start with it are treated as used (not flagged stale).
 				dynamicPrefixPattern.lastIndex = 0;
 				while ((m = dynamicPrefixPattern.exec(src)) !== null) {
-					used.add(`__dynamic_prefix__${m[1]}`);
+					if (m[1].length > 0) dynamicPrefixes.add(m[1]);
 				}
 			}
 		}
 	}
 
 	walk(dir);
-	return used;
+	return { used, dynamicPrefixes };
 }
 
 // ---------------------------------------------------------------------------
@@ -89,7 +98,7 @@ function loadLocales(dir: string): Map<string, Record<string, string>> {
 // ---------------------------------------------------------------------------
 
 function run(): void {
-	const usedKeys = collectUsedKeys(SRC_DIR);
+	const { used: usedKeys, dynamicPrefixes } = collectUsedKeys(SRC_DIR);
 	const locales = loadLocales(LOCALES_DIR);
 
 	let exitCode = 0;
@@ -104,10 +113,13 @@ function run(): void {
 		if (missing.length) missingByLocale.set(lang, missing);
 	}
 
-	// Keys present in locale files but never used in source
+	// Keys present in locale files but never used in source. Dynamic keys
+	// (looked up via `prefix${var}` template literals) are treated as used.
 	const unusedByLocale = new Map<string, string[]>();
 	for (const [lang, data] of locales) {
-		const unused = Object.keys(data).filter((k) => !usedKeys.has(k));
+		const unused = Object.keys(data).filter(
+			(k) => !usedKeys.has(k) && !isDynamicKey(k, dynamicPrefixes),
+		);
 		if (unused.length) unusedByLocale.set(lang, unused);
 	}
 
@@ -167,6 +179,14 @@ function run(): void {
 	}
 
 	process.exit(exitCode);
+}
+
+/** True when `key` begins with any collected dynamic template-literal prefix. */
+function isDynamicKey(key: string, prefixes: Set<string>): boolean {
+	for (const prefix of prefixes) {
+		if (key.startsWith(prefix)) return true;
+	}
+	return false;
 }
 
 run();
