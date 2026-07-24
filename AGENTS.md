@@ -15,6 +15,12 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - Resolution: `t(key)` looks up current locale → `en` → inline `EN_DEFAULTS` (registered per-module via `i18n.registerDefaults`) → raw key. Keys are namespaced by feature (`notice.*`, `file.*`, `settings.*`, `quickParse.*`, …).
 - The check-i18n script treats keys referenced via `` `prefix.${var}` `` template literals as dynamic — any locale key starting with such a prefix (`file.label.*`, `log.mode*`) is considered used.
 
+## Synced note body & requested fields
+
+- `buildRequestedFields()` (`src/fieldResolver.ts`) is the single chokepoint for which Jira fields are fetched on **both** sync paths (scheduler + `api.parseIssues`). It seeds a base set of non-user-mappable special fields — `summary`, `updated`, `description`, `comment` — then adds enabled field mappings. Add a new always-fetched system field here, not in `JiraClient.DEFAULT_FIELDS` (that array is only a fallback when no `fields` are passed).
+- Body section order inside the `<!-- jira-weaver:end -->` region (see `buildBody` in `src/markdownBuilder.ts`): heading + subline → `## Description` → `## Comments` → `## 🔗 Related Info` → Last synced. Each section follows the same pattern: always render the header, show a localized placeholder when empty (e.g. `file.noDescription`, `file.noComments`).
+- Comment bodies (`fields.comment.comments[].body`) are ADF (`{type:"doc",...}`) or plain text, converted through the shared `adfToMarkdown`; timestamps via `formatInTimezone`. `AdfNode` lives in `src/types.ts` as the single source of truth.
+
 ## Public `api` contract (v0.6.0+)
 
 `app.plugins.plugins['jira-weaver'].api` is the **versioned, frozen** programmatic surface for other plugins (the YaPi integration seam). Type: `JiraWeaverApi` in `src/types.ts`; `apiVersion` is `JIRA_WEAVER_API_VERSION`.

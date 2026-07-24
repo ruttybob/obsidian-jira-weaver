@@ -485,7 +485,9 @@ function isNullish(v: unknown): boolean {
  * the body renderer always has it (PRD §3.3.1).
  */
 export function buildRequestedFields(mappings: FieldMapping[]): string[] {
-	const set = new Set<string>(["summary", "updated", "description"]);
+	// "comment" is fetched so the renderer can build the Comments section;
+	// it is not a user-mappable field (like "description").
+	const set = new Set<string>(["summary", "updated", "description", "comment"]);
 	for (const m of mappings) {
 		if (!m.isEnabled) continue;
 		// Custom JSON paths typically navigate from the root; include the

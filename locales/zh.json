@@ -9,6 +9,8 @@
   "file.lastSynced": "最后同步: {{timestamp}}",
   "file.myNotesHeader": "✏️ 我的笔记",
   "file.noDescription": "_(无描述)_",
+  "file.commentsHeader": "💬 评论",
+  "file.noComments": "_(无评论)_",
   "file.unassigned": "_未分配_",
   "file.markerLost": "{{path}} 中缺少标记 — {{behavior}}（备忘录保护不可用）。",
   "file.label.title": "标题",

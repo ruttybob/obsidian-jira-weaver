@@ -1,7 +1,9 @@
 import {
 	SECTION_MARKER,
+	type AdfNode,
 	type FieldMapping,
 	type JiraIssue,
+	type JiraComment,
 	type NullFieldBehavior,
 } from "./types";
 import { i18n, t } from "./i18n";
@@ -26,6 +28,8 @@ i18n.registerDefaults({
 	"file.lastSynced": "Last synced: {{timestamp}}",
 	"file.myNotesHeader": "✏️ My Notes",
 	"file.noDescription": "_(No description)_",
+	"file.commentsHeader": "💬 Comments",
+	"file.noComments": "_(No comments)_",
 	"file.unassigned": "_Unassigned_",
 
 	// Per-key labels for the Related Info table. Custom fields fall
@@ -152,13 +156,69 @@ function buildBody(
 		desc.length > 0 ? desc : t("file.noDescription")
 	}`;
 
+	const commentList = f.comment?.comments;
+	const commentsBlock = buildCommentsSection(
+		Array.isArray(commentList) ? commentList : [],
+		ctx,
+	);
+
 	const relatedTable = buildRelatedInfoTable(resolved);
 	const syncedAt = formatInTimezone(ctx.syncedAt, ctx.dateTimezone);
 	const meta = `---\n*${t("file.lastSynced", { timestamp: syncedAt })}*`;
 
-	return [heading, "", subline, "", descBlock, "", relatedTable, "", meta].join(
-		"\n",
-	);
+	return [
+		heading,
+		"",
+		subline,
+		"",
+		descBlock,
+		"",
+		commentsBlock,
+		"",
+		relatedTable,
+		"",
+		meta,
+	].join("\n");
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Comments                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Build the `## Comments` section. Mirrors the description block: the
+ * header always renders; an empty comment list shows a placeholder.
+ * Each comment renders as an author + timestamp byline followed by the
+ * body (ADF → markdown via the shared converter), with `---` dividers
+ * between comments.
+ */
+function buildCommentsSection(
+	comments: JiraComment[],
+	ctx: BuildContext,
+): string {
+	const header = `## ${t("file.commentsHeader")}`;
+	if (comments.length === 0) {
+		return `${header}\n\n${t("file.noComments")}`;
+	}
+	const blocks = comments.map((c) => buildCommentBlock(c, ctx));
+	return `${header}\n\n${blocks.join("\n\n---\n\n")}`;
+}
+
+function buildCommentBlock(comment: JiraComment, ctx: BuildContext): string {
+	const authorName = comment.author?.displayName ?? comment.author?.name;
+	const authorPart = authorName ? `**${authorName}** ` : "";
+	const ts = comment.created
+		? formatInTimezone(new Date(comment.created), ctx.dateTimezone)
+		: "";
+	const byline = `${authorPart}${ts ? `_${ts}_` : ""}`.trim();
+
+	const rawBody = comment.body;
+	const body =
+		typeof rawBody === "object" && rawBody !== null
+			? adfToMarkdown(rawBody).trim()
+			: String(rawBody).trim();
+
+	return body.length > 0 ? `${byline}\n\n${body}` : byline;
 }
 
 function buildRelatedInfoTable(resolved: ResolvedField[]): string {
@@ -264,14 +324,6 @@ function formatInTimezone(d: Date, tz: string): string {
 /* -------------------------------------------------------------------------- */
 /*  Atlassian Document Format (ADF) → Markdown                               */
 /* -------------------------------------------------------------------------- */
-
-type AdfNode = {
-	type?: string;
-	text?: string;
-	content?: AdfNode[];
-	attrs?: Record<string, unknown>;
-	marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
-};
 
 function adfToMarkdown(node: unknown): string {
 	if (!node || typeof node !== "object") return "";
