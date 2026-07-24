@@ -9,6 +9,8 @@
   "file.lastSynced": "Last synced: {{timestamp}}",
   "file.myNotesHeader": "✏️ My Notes",
   "file.noDescription": "_(No description)_",
+  "file.commentsHeader": "💬 Comments",
+  "file.noComments": "_(No comments)_",
   "file.unassigned": "_Unassigned_",
   "file.markerLost": "Marker missing in {{path}} — {{behavior}} (memo protection unavailable).",
   "file.label.title": "Title",

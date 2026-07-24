@@ -9,6 +9,8 @@
   "file.lastSynced": "最終同期: {{timestamp}}",
   "file.myNotesHeader": "✏️ メモ",
   "file.noDescription": "_(説明なし)_",
+  "file.commentsHeader": "💬 コメント",
+  "file.noComments": "_(コメントなし)_",
   "file.unassigned": "_未割り当て_",
   "file.markerLost": "{{path}} にマーカーが見つかりません — {{behavior}} (メモ保護は利用不可)。",
   "file.label.title": "タイトル",

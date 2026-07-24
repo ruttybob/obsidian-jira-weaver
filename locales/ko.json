@@ -9,6 +9,8 @@
   "file.lastSynced": "마지막 동기화: {{timestamp}}",
   "file.myNotesHeader": "✏️ 내 메모",
   "file.noDescription": "_(설명 없음)_",
+  "file.commentsHeader": "💬 댓글",
+  "file.noComments": "_(댓글 없음)_",
   "file.unassigned": "_담당자 없음_",
   "file.markerLost": "{{path}}에서 마커를 찾을 수 없습니다 — {{behavior}} (메모 보호를 사용할 수 없습니다).",
   "file.label.title": "제목",

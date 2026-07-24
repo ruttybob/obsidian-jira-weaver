@@ -319,6 +319,43 @@ export interface JiraIssueLink {
 	outwardIssue?: JiraIssueLinkRef;
 }
 
+/**
+ * Atlassian Document Format (ADF) — minimal structural shape shared by
+ * the renderer (markdownBuilder.adfToMarkdown) and the rich-text fields
+ * (description, comment bodies). Single source of truth.
+ */
+export type AdfNode = {
+	type?: string;
+	text?: string;
+	content?: AdfNode[];
+	attrs?: Record<string, unknown>;
+	marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+};
+
+export interface JiraCommentAuthor {
+	displayName?: string;
+	accountId?: string;
+	name?: string; // Jira Server / Data Center uses 'name'
+	avatarUrls?: Record<string, string>;
+}
+
+export interface JiraComment {
+	id: string;
+	author?: JiraCommentAuthor;
+	/** ADF document (Cloud / rich-text DC) or plain text. */
+	body: string | AdfNode;
+	created: string;
+	updated?: string;
+	updatedBy?: JiraCommentAuthor;
+}
+
+export interface JiraCommentField {
+	comments: JiraComment[];
+	maxResults?: number;
+	total?: number;
+	startAt?: number;
+}
+
 export interface JiraIssueFields {
 	summary?: string;
 	status?: { name?: string };
@@ -334,6 +371,8 @@ export interface JiraIssueFields {
 	fixVersions?: Array<{ name?: string }>;
 	issuelinks?: JiraIssueLink[];
 	description?: string | null;
+	/** Issue comments, included when "comment" is in the requested fields. */
+	comment?: JiraCommentField;
 	[key: string]: unknown;
 }
 

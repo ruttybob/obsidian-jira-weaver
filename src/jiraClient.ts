@@ -1,5 +1,10 @@
 import { requestUrl, type RequestUrlParam } from "obsidian";
-import type { AuthMode, JiraIssue, JiraSearchResponse } from "./types";
+import type {
+	AuthMode,
+	JiraComment,
+	JiraIssue,
+	JiraSearchResponse,
+} from "./types";
 
 /**
  * Errors thrown by the Jira client carry a stable code so callers can
@@ -63,6 +68,7 @@ const DEFAULT_FIELDS = [
 	"fixVersions",
 	"issuelinks",
 	"description",
+	"comment",
 ];
 
 export class JiraClient {
@@ -208,6 +214,23 @@ export class JiraClient {
 			url: `${this.baseUrl()}/rest/api/2/issue/${encodeURIComponent(key)}`,
 			method: "GET",
 		});
+	}
+
+	/**
+	 * Fallback: GET /rest/api/2/issue/<key>/comment. Comments normally
+	 * arrive inline via the `comment` field on the search payload; this is
+	 * for callers that fetched an issue without that field (or hit a
+	 * truncated response) and still want the comment thread.
+	 */
+	async getIssueComments(key: string): Promise<JiraComment[]> {
+		this.requireConfig();
+		const res = await this.request<{ comments?: JiraComment[] }>({
+			url: `${this.baseUrl()}/rest/api/2/issue/${encodeURIComponent(
+				key,
+			)}/comment`,
+			method: "GET",
+		});
+		return res.comments ?? [];
 	}
 }
 
